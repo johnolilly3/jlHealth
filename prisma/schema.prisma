@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  labPanels       LabPanel[]
+  bodyMetrics     BodyMetric[]
+  sleepRecords    SleepRecord[]
+  documents       Document[]
+  healthNotes     HealthNote[]
+  integrations    Integration[]
+  activityRecords ActivityRecord[]
+}
+
+// Lab Results
+model LabPanel {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String   // e.g. "Comprehensive Metabolic Panel"
+  date       DateTime
+  labName    String?  // e.g. "Quest Diagnostics"
+  notes      String?
+  documentId String?
+  document   Document? @relation(fields: [documentId], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tests LabTest[]
+
+  @@index([userId, date])
+}
+
+model LabTest {
+  id           String   @id @default(cuid())
+  panelId      String
+  panel        LabPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  name         String   // e.g. "Glucose"
+  value        Float
+  unit         String   // e.g. "mg/dL"
+  refMin       Float?   // reference range min
+  refMax       Float?   // reference range max
+  status       String   @default("normal") // normal | low | high | critical
+  category     String?  // e.g. "metabolic", "lipid", "thyroid", "cbc"
+  createdAt    DateTime @default(now())
+
+  @@index([panelId])
+}
+
+// Body Metrics (weight, BMI, body fat, etc.)
+model BodyMetric {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime
+  weight      Float?   // kg
+  bmi         Float?
+  fatMass     Float?   // kg
+  fatPercent  Float?
+  muscleMass  Float?   // kg
+  boneMass    Float?   // kg
+  waterPercent Float?
+  visceralFat Float?
+  source      String   @default("manual") // manual | withings
+  createdAt   DateTime @default(now())
+
+  @@index([userId, date])
+  @@unique([userId, date])
+}
+
+// Sleep Records
+model SleepRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          DateTime // night of sleep (start date)
+  bedtime       DateTime?
+  wakeTime      DateTime?
+  totalSleep    Int?     // minutes
+  remSleep      Int?     // minutes
+  deepSleep     Int?     // minutes
+  lightSleep    Int?     // minutes
+  awake         Int?     // minutes
+  efficiency    Float?   // 0-100
+  hrAvg         Int?     // bpm
+  hrMin         Int?
+  hrv           Float?   // ms
+  respRate      Float?   // breaths/min
+  score         Int?     // 0-100 (Oura score)
+  source        String   @default("manual") // manual | oura
+  createdAt     DateTime @default(now())
+
+  @@index([userId, date])
+  @@unique([userId, date, source])
+}
+
+// Activity / HRV (from Oura or HealthKit)
+model ActivityRecord {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date         DateTime
+  steps        Int?
+  activeCalories Int?
+  totalCalories  Int?
+  hrv          Float?   // daily HRV
+  restingHr    Int?
+  readinessScore Int?   // Oura readiness
+  source       String   @default("manual") // manual | oura | healthkit
+  createdAt    DateTime @default(now())
+
+  @@index([userId, date])
+  @@unique([userId, date, source])
+}
+
+// Documents (uploaded PDFs, lab reports, sleep studies)
+model Document {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  type        String   // lab_report | sleep_study | other
+  fileUrl     String
+  fileSize    Int?
+  mimeType    String?
+  aiExtracted Boolean  @default(false)
+  aiRawOutput String?  // raw Claude output
+  notes       String?
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  labPanels LabPanel[]
+
+  @@index([userId])
+}
+
+// Health Notes (weekly journal)
+model HealthNote {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime
+  content   String
+  tags      String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, date])
+}
+
+// OAuth Integrations
+model Integration {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String   // withings | oura
+  accessToken  String
+  refreshToken String?
+  tokenExpiry  DateTime?
+  providerUserId String?
+  lastSynced   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, provider])
+  @@index([userId])
+}
